@@ -1,5 +1,6 @@
-﻿"""Streamlit control dashboard for the autonomous AI SOC lab."""
+﻿"""AegisSOAR Streamlit analyst console matching the Swiss-editorial layout."""
 import os
+from datetime import datetime, timezone
 import requests
 import streamlit as st
 from dotenv import load_dotenv
@@ -18,8 +19,9 @@ from db import (
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 AGENTD_URL = os.getenv("AGENTD_URL", "http://192.168.56.101:9090").rstrip("/")
 AGENTD_TOKEN = os.getenv("AGENTD_TOKEN", "")
+APP_NAME = "AegisSOAR"
 
-st.set_page_config(page_title="AI SOC Analyst Console", layout="wide")
+st.set_page_config(page_title=APP_NAME, layout="wide", initial_sidebar_state="expanded")
 init_db()
 
 RULE_LOGIC_NOTES = {
@@ -43,13 +45,60 @@ HARDENING_NOTES = {
     "T1136.001": "Inspect /etc/passwd, /etc/group, and authorized_keys for unauthorized entries and remove unapproved local accounts.",
 }
 
+CSS = """
+<style>
+@import url('https://googleapis.com');
+html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #0F172A; }
+.stApp { background-color: #F8FAFC; }
+header[data-testid="stHeader"] { background: transparent; }
+section[data-testid="stSidebar"] { background-color: #FFFFFF; border-right: 1px solid #E2E8F0; }
+section[data-testid="stSidebar"] > div { padding-top: 1.25rem; }
+.brand-header { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; font-weight: 700; color: #0F172A; margin-bottom: 1rem; }
+.brand-center { justify-content: center; margin-bottom: 1.25rem; font-size: 1.15rem; }
+.top-strip {
+    background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px;
+    padding: 10px 16px; margin-bottom: 1.25rem;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    font-size: 0.85rem; color: #334155;
+}
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 0.78rem; }
+.pill-run { background: #DCFCE7; color: #166534; }
+.pill-stop { background: #FEE2E2; color: #991B1B; }
+.pill-neutral { background: #F1F5F9; color: #334155; border: 1px solid #E2E8F0; }
+.pill-p1 { background: #FEE2E2; color: #991B1B; }
+.pill-p2 { background: #FFEDD5; color: #9A3412; }
+.pill-p3 { background: #FEF3C7; color: #92400E; }
+.pill-p4 { background: #E0F2FE; color: #075985; }
+.page-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 0.9rem; }
+.page-title { font-size: 1.45rem; font-weight: 700; color: #0F172A; margin: 0; line-height: 1.2; }
+.page-sub { font-size: 0.86rem; color: #64748B; margin: 4px 0 0 0; }
+.page-count { font-size: 0.82rem; color: #64748B; font-weight: 500; }
+.inc-banner {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px 12px; margin-bottom: 0.65rem;
+}
+.inc-title { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.84rem; color: #0F172A; font-weight: 600; }
+.kv-table { width: 100%; border-collapse: collapse; margin-top: 0.35rem; font-size: 0.86rem; }
+.kv-table td { border: 1px solid #E2E8F0; padding: 10px 14px; vertical-align: top; }
+.kv-key { width: 28%; background: #F8FAFC; font-weight: 600; color: #334155; }
+.kv-val { background: #FFFFFF; color: #1E293B; line-height: 1.45; }
+.stButton > button { border-radius: 8px; font-weight: 500; border: 1px solid #CBD5E1; }
+.stButton > button[kind="primary"] { background-color: #1E293B; border-color: #1E293B; color: #FFFFFF; }
+.stButton > button[kind="primary"]:hover { background-color: #0F172A; border-color: #0F172A; }
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px;
+}
+</style>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+SHIELD_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
 
 def agent_get(path: str):
     headers = {"Authorization": f"Bearer {AGENTD_TOKEN}"}
     resp = requests.get(f"{AGENTD_URL}{path}", headers=headers, timeout=10)
     resp.raise_for_status()
     return resp.json()
-
 
 def agent_post(path: str, user: dict, payload: dict | None = None):
     headers = {"Authorization": f"Bearer {AGENTD_TOKEN}"}
@@ -59,47 +108,70 @@ def agent_post(path: str, user: dict, payload: dict | None = None):
     data = resp.json()
     if not resp.ok:
         raise RuntimeError(data.get("error", f"HTTP {resp.status_code}"))
-    log_event(user["username"], user["role"], path.rsplit("/", 1)[-1], str(body.get("target") or body.get("incident_id") or "host"), str(data.get("result", "")))
+    log_event(
+        user["username"],
+        user["role"],
+        path.rsplit("/", 1)[-1],
+        str(body.get("target") or body.get("incident_id") or "host"),
+        str(data.get("result", "")),
+    )
     return data
 
-
 def render_auth_gate():
-    st.title("AI SOC Analyst Console")
-    if not has_admin():
-        st.info("First-time setup: create the single administrator account (minimum 10-character password).")
-        with st.form("bootstrap_form"):
-            u = st.text_input("Admin username")
-            p1 = st.text_input("Password", type="password")
-            p2 = st.text_input("Confirm password", type="password")
-            submitted = st.form_submit_button("Create Single Admin")
-        if submitted:
-            if p1 != p2:
-                st.error("Passwords do not match.")
+    _, center, _ = st.columns([1.2, 1.4, 1.2])
+    with center:
+        st.markdown(f'<div class="brand-header brand-center">{SHIELD_SVG}<span>{APP_NAME}</span></div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            if not has_admin():
+                st.subheader("Create Single Admin")
+                st.caption("No administrator exists in SQLite. Provision the sole admin account to unlock the console.")
+                with st.form("bootstrap_form", border=False):
+                    u = st.text_input("Admin username", help="Minimum 3 characters.")
+                    p1 = st.text_input("Password", type="password", help="Minimum 10 characters (salted Argon2 hash).")
+                    p2 = st.text_input("Confirm password", type="password")
+                    submitted = st.form_submit_button("Create Single Admin", type="primary", use_container_width=True)
+                if submitted:
+                    if p1 != p2:
+                        st.error("Passwords do not match.")
+                    else:
+                        try:
+                            bootstrap_admin(u, p1)
+                            st.success("Admin created. Sign in below.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(str(exc))
+                st.divider()
+                st.caption("SQLite partial unique index enforces a single admin account in dashboard/dashboard.db.")
             else:
-                try:
-                    bootstrap_admin(u, p1)
-                    st.success("Admin created. Sign in below.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(str(exc))
-        st.stop()
-
-    with st.form("login_form"):
-        u = st.text_input("Username")
-        p = st.text_input("Password", type="password")
-        ok = st.form_submit_button("Sign In")
-    if ok:
-        user = authenticate(u, p)
-        if user:
-            st.session_state["user"] = user
-            st.rerun()
-        else:
-            st.error("Invalid username or password.")
+                st.subheader("Sign In")
+                st.caption("Authenticate with your local dashboard account to access triage and sensor controls.")
+                with st.form("login_form", border=False):
+                    u = st.text_input("Username")
+                    p = st.text_input("Password", type="password")
+                    ok = st.form_submit_button("Sign In", type="primary", use_container_width=True)
+                if ok:
+                    user = authenticate(u, p)
+                    if user:
+                        st.session_state["user"] = user
+                        st.rerun()
+                    else:
+                        st.error("Invalid username or password.")
+                st.divider()
+                st.caption("Verified against salted Argon2 hashes in dashboard/dashboard.db. All login_success and login_failed events are recorded.")
     st.stop()
 
+def priority_pill(prio: str) -> str:
+    p = (prio or "P3").upper()
+    cls = {"P1": "pill-p1", "P2": "pill-p2", "P3": "pill-p3"}.get(p, "pill-p4")
+    return f'<span class="pill {cls}">{p}</span>'
 
-def render_incident_tabs(inc: dict, repeats: list, mitre_cache: dict, user: dict):
+def kv_table_html(rows: list[tuple[str, str]]) -> str:
+    cells = "".join(f'<tr><td class="kv-key">{k}</td><td class="kv-val">{v}</td></tr>' for k, v in rows)
+    return f'<table class="kv-table">{cells}</table>'
+
+def render_incident_card(inc: dict, repeats: list, mitre_cache: dict, user: dict, scope: str):
     can_operate = user["role"] in {"admin", "analyst"}
+    inc_id = str(inc.get("incident_id", ""))
     target = str(inc.get("target", ""))
     rule_id = str(inc.get("rule_id", "UNKNOWN"))
     mitre_id = str(inc.get("mitre_id", ""))
@@ -113,51 +185,71 @@ def render_incident_tabs(inc: dict, repeats: list, mitre_cache: dict, user: dict
         if action == "LOCK_USER"
         else "Manual analyst review (no automated OS change)"
     )
+    status = str(inc.get("status", ""))
 
-    tab_what, tab_why, tab_do = st.tabs(["What Happened", "Why It Happened", "What Should Be Done"])
-
-    with tab_what:
+    with st.container(border=True):
         st.markdown(
-            f"- **Observed event and timeline:** Incident `{inc.get('incident_id')}` was recorded at `{inc.get('timestamp')}` under rule `{rule_id}` on Ubuntu sensor host `10.0.0.20`. {inc.get('what_happened', 'Suspicious traffic or authentication activity crossed the configured detection threshold.')}\n"
-            f"- **Sender attribution vs. enrichment alias:** Containment targets `{target}` directly on the isolated lab network, while public indicator `185.220.101.4` is used solely as a routable VirusTotal lookup alias for RFC 1918 lab addresses.\n"
-            f"- **Recurrence and status tracking:** Current queue state is `{inc.get('status')}`, with `{prior_repeats}` subsequent repeat hits from `{target}` suppressed into `repeat_attacks.jsonl` without generating duplicate emails.\n"
-            f"- **Sanitized evidence context:** Sensitive credentials and tokens are stripped before queuing so analysts review clean rule telemetry without exposing passwords in browser sessions."
+            f'<div class="inc-banner">'
+            f'<div>{priority_pill(inc.get("priority", "P3"))} &nbsp;<span class="inc-title">{inc_id} &nbsp;|&nbsp; {rule_id} &nbsp;|&nbsp; {mitre_id} &rarr; {cmd_preview}</span></div>'
+            f'<span class="pill pill-neutral">{status}</span>'
+            f'</div>',
+            unsafe_allow_html=True,
         )
 
-    with tab_why:
-        rule_note = RULE_LOGIC_NOTES.get(rule_id, "Triggered by a deterministic Layer-1 threshold rule before AI triage ran.")
-        stix_url = inc.get("mitre_url") or mitre_entry.get("url") or "https://mitre.org"
-        st.markdown(
-            f"- **Deterministic rule logic:** {rule_note} Layer 1 pins both the rule ID and containment target so model phrasing cannot redirect enforcement.\n"
-            f"- **AI triage reasoning and severity:** Assigned priority `{inc.get('priority', 'P3')}` based on behavioral telemetry and threat-intelligence context. Model rationale: {inc.get('reason', 'Matched verified attack criteria.')}\n"
-            f"- **MITRE ATT&CK STIX verification:** Mapped to `{mitre_id}` — {inc.get('mitre_name') or mitre_entry.get('name', 'Verified Technique')} under tactic `{inc.get('mitre_tactics') or mitre_entry.get('tactics', 'Unknown')}` ([MITRE reference]({stix_url})).\n"
-            f"- **Allowlist and guardrail check:** Checked against `SAFE_IPS` and `SAFE_USERS` prior to queuing; entries marked `GUARDRAIL_BLOCKED` cannot be executed against protected hosts or admin accounts."
-        )
+        tab_what, tab_why, tab_do = st.tabs(["What Happened", "Why It Happened", "What Should Be Done"])
 
-    with tab_do:
-        hardening = HARDENING_NOTES.get(mitre_id, "Apply least-privilege network and account controls on the affected service after containment completes.")
-        st.markdown(
-            f"- **Primary containment command:** Approving this incident executes `{cmd_preview}` via `soc-agentd` on Ubuntu without interrupting the background `soc_monitor.py` capture loop.\n"
-            f"- **Collateral-access impact:** Management SSH and dashboard control stay bound to `192.168.56.1` <-> `192.168.56.101`, so blocking `10.0.0.10` isolates lab attack traffic without locking out operator control.\n"
-            f"- **Verification checks after approval:** Confirm the new rule appears under Active Firewall Rules below, verify follow-up probes from `{target}` drop, and monitor Repeat Suppressions for silenced retries.\n"
-            f"- **Rollback and long-term hardening:** Use Unblock / Unlock in the Controls panel once testing finishes. Long-term fix: {hardening}"
-        )
+        with tab_what:
+            st.markdown(
+                kv_table_html([
+                    ("Event & Summary", f"<code>{inc.get('timestamp')}</code> &middot; <code>{rule_id}</code> on sensor host <code>10.0.0.20</code>. {inc.get('what_happened', 'Suspicious activity crossed threshold.')}"),
+                    ("Target vs. Threat-Intel Alias", f"Real target: <code>{target}</code> &middot; VirusTotal IOC alias: <code>185.220.101.4</code> (used solely for public threat-intel lookups on private lab IPs)."),
+                    ("Status & Suppressed Repeats", f"<code>{status}</code> &middot; <code>{prior_repeats}</code> subsequent repeat hits recorded for <code>{target}</code> in <code>repeat_attacks.jsonl</code>."),
+                    ("Sanitized Evidence", "Sensitive credentials, usernames, and tokens are stripped before queuing so analysts review clean telemetry safely."),
+                ]),
+                unsafe_allow_html=True,
+            )
 
-        if can_operate and inc.get("status") == "PENDING_APPROVAL":
-            c1, c2, c3 = st.columns(3)
-            if c1.button("Approve & Execute", key=f"app_{inc['incident_id']}", type="primary"):
-                res = agent_post("/action/approve_incident", user, {"incident_id": inc["incident_id"]})
-                st.success(res.get("result"))
-                st.rerun()
-            if c2.button("Dismiss", key=f"dis_{inc['incident_id']}"):
-                agent_post("/action/dismiss_incident", user, {"incident_id": inc["incident_id"]})
-                st.info("Incident dismissed.")
-                st.rerun()
-            if c3.button("Block Threat-Intel IOC (185.220.101.4)", key=f"ioc_{inc['incident_id']}"):
-                res = agent_post("/action/block_ip", user, {"target": "185.220.101.4"})
-                st.success(res.get("result"))
-                st.rerun()
+        with tab_why:
+            rule_note = RULE_LOGIC_NOTES.get(rule_id, "Triggered by a deterministic Layer-1 threshold rule prior to AI triage.")
+            stix_url = inc.get("mitre_url") or mitre_entry.get("url") or "https://mitre.org"
+            mitre_label = f"{mitre_id} - {inc.get('mitre_name') or mitre_entry.get('name', 'Verified Technique')} ({inc.get('mitre_tactics') or mitre_entry.get('tactics', 'Unknown')})"
+            st.markdown(
+                kv_table_html([
+                    ("Layer-1 Rule Threshold", f"{rule_note} Deterministic Layer-1 pinning locks both rule ID and target."),
+                    ("Priority & AI Rationale", f"Assigned <code>{inc.get('priority', 'P3')}</code>: {inc.get('reason', 'Matched verified attack criteria.')}"),
+                    ("STIX MITRE ATT&CK", f'<a href="{stix_url}" target="_blank">{mitre_label}</a>'),
+                    ("Guardrail Check", f"Validated <code>{target}</code> against <code>SAFE_IPS</code> and <code>SAFE_USERS</code> allowlists prior to queuing."),
+                ]),
+                unsafe_allow_html=True,
+            )
 
+        with tab_do:
+            hardening = HARDENING_NOTES.get(mitre_id, "Apply least-privilege network and account controls after containment.")
+            st.markdown(
+                kv_table_html([
+                    ("Containment Command", f"Executing approval runs <code>{cmd_preview}</code> via <code>soc-agentd</code> without pausing <code>soc_monitor.py</code>."),
+                    ("Collateral-Access Impact", "Management SSH and dashboard control stay bound to <code>192.168.56.1 &harr; 192.168.56.101</code>, keeping operator access isolated."),
+                    ("Post-Action Verification", f"Verify the rule under Sensor &rarr; Live Firewall and confirm retries from <code>{target}</code> route into Repeat Suppressions."),
+                    ("Rollback & Hardening", f"Use Unblock / Unlock in Sensor controls to revert. Long-term fix: {hardening}"),
+                ]),
+                unsafe_allow_html=True,
+            )
+
+            if can_operate and status == "PENDING_APPROVAL":
+                st.write("")
+                _, b_app, b_dis, b_ioc = st.columns([2.2, 1.1, 0.8, 1.5])
+                if b_app.button("Approve & Execute", key=f"{scope}_app_{inc_id}", type="primary", use_container_width=True):
+                    res = agent_post("/action/approve_incident", user, {"incident_id": inc_id})
+                    st.success(res.get("result"))
+                    st.rerun()
+                if b_dis.button("Dismiss", key=f"{scope}_dis_{inc_id}", use_container_width=True):
+                    agent_post("/action/dismiss_incident", user, {"incident_id": inc_id})
+                    st.info("Dismissed.")
+                    st.rerun()
+                if b_ioc.button("Block IOC (185.220.101.4)", key=f"{scope}_ioc_{inc_id}", use_container_width=True):
+                    res = agent_post("/action/block_ip", user, {"target": "185.220.101.4"})
+                    st.success(res.get("result"))
+                    st.rerun()
 
 if "user" not in st.session_state:
     render_auth_gate()
@@ -165,114 +257,179 @@ if "user" not in st.session_state:
 user = st.session_state["user"]
 can_operate = user["role"] in {"admin", "analyst"}
 
-with st.sidebar:
-    st.subheader(f"{user['username']} ({user['role']})")
-    if st.button("Refresh Now"):
-        st.rerun()
-    if st.button("Log Out"):
-        log_event(user["username"], user["role"], "logout", user["username"], "Session cleared")
-        del st.session_state["user"]
-        st.rerun()
-
-st.title("AI SOC Analyst Console")
-
 try:
     state = agent_get("/state")
 except Exception as exc:
     st.error(f"Cannot reach Ubuntu daemon at {AGENTD_URL}: {exc}")
     st.stop()
 
-m1, m2, m3, m4 = st.columns(4)
-m1.metric("Sensor Status", "RUNNING" if state["sensor_running"] else "STOPPED")
-m2.metric("Pending Approvals", sum(1 for r in state["incidents"] if r.get("status") == "PENDING_APPROVAL"))
-m3.metric("Suppressed Repeats", len(state["repeats"]))
-m4.metric("enp0s3 Interface", "10.0.0.20 UP" if "10.0.0.20/24" in state["enp0s3"] else "MISSING IP")
+pending_count = sum(1 for r in state["incidents"] if r.get("status") == "PENDING_APPROVAL")
+is_running = bool(state["sensor_running"])
+enp0s3_ok = "10.0.0.20/24" in state["enp0s3"]
+utc_now = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
 
-if can_operate:
-    b1, b2, b3, b4 = st.columns(4)
-    if b1.button("Prepare Network (enp0s3)"):
-        res = agent_post("/action/ensure_network", user)
-        st.success(res.get("result"))
+with st.sidebar:
+    st.markdown(f'<div class="brand-header">{SHIELD_SVG}<span>{APP_NAME}</span></div>', unsafe_allow_html=True)
+    nav_items = ["Queue", "Incidents", "Repeats", "Sensor", "Audit"]
+    if user["role"] == "admin":
+        nav_items.append("Accounts")
+    page = st.radio(
+        "Navigation",
+        nav_items,
+        format_func=lambda x: f"Queue  ({pending_count})" if x == "Queue" and pending_count else x,
+        label_visibility="collapsed",
+    )
+    st.divider()
+    pill_cls = "pill-run" if is_running else "pill-stop"
+    pill_txt = "Running" if is_running else "Stopped"
+    st.markdown(f'Packet Capture &nbsp;<span class="pill {pill_cls}">&bull; {pill_txt}</span>', unsafe_allow_html=True)
+    st.write("")
+    if can_operate:
+        if is_running:
+            if st.button("Stop Sensor", use_container_width=True):
+                agent_post("/action/stop_sensor", user)
+                st.rerun()
+        else:
+            if st.button("Start Sensor", type="primary", use_container_width=True):
+                agent_post("/action/start_sensor", user)
+                st.rerun()
+    c_ref, c_out = st.columns(2)
+    if c_ref.button("Refresh", use_container_width=True):
         st.rerun()
-    if b2.button("Start Sensor", type="primary"):
-        res = agent_post("/action/start_sensor", user)
-        st.success(res.get("result"))
+    if c_out.button("Log Out", use_container_width=True):
+        log_event(user["username"], user["role"], "logout", user["username"], "Session cleared")
+        del st.session_state["user"]
         st.rerun()
-    if b3.button("Stop Sensor"):
-        res = agent_post("/action/stop_sensor", user)
-        st.warning(res.get("result"))
-        st.rerun()
-    if b4.button("Unblock 10.0.0.10"):
-        res = agent_post("/action/unblock_ip", user, {"target": "10.0.0.10"})
-        st.info(res.get("result"))
-        st.rerun()
+    st.caption(f"Signed in as {user['username']} ({user['role']})")
 
-view_names = ["Pending Queue", "All Incidents", "Repeat Suppressions", "Sensor Heartbeat & Firewall", "Audit Trail"]
-if user["role"] == "admin":
-    view_names.append("Admin Accounts")
-views = st.tabs(view_names)
+status_badge = '<span class="pill pill-run">&bull; Running</span>' if is_running else '<span class="pill pill-stop">&bull; Stopped</span>'
+iface_txt = "10.0.0.20" if enp0s3_ok else "missing IP"
+st.markdown(
+    f'<div class="top-strip">'
+    f'<div>Sensor: {status_badge} &nbsp;&nbsp;&middot;&nbsp;&nbsp; <code>enp0s3: {iface_txt}</code> &nbsp;&nbsp;&middot;&nbsp;&nbsp; Pending: <strong>{pending_count}</strong></div>'
+    f'<div>Updated {utc_now}</div>'
+    f'</div>',
+    unsafe_allow_html=True,
+)
 
-with views[0]:
+if page == "Queue":
     pending = [r for r in reversed(state["incidents"]) if r.get("status") == "PENDING_APPROVAL"]
+    st.markdown(
+        f'<div class="page-head"><div><h1 class="page-title">Pending Queue</h1><p class="page-sub">Newest-first incidents with status PENDING_APPROVAL awaiting containment decision.</p></div><div class="page-count">{len(pending)} pending approval</div></div>',
+        unsafe_allow_html=True,
+    )
     if not pending:
         st.info("No incidents waiting for human approval.")
     for inc in pending:
-        label = f"[{inc.get('priority')}] {inc.get('incident_id')} | {inc.get('rule_id')} | {inc.get('mitre_id')} -> {inc.get('recommended_action')} {inc.get('target')}"
-        with st.expander(label, expanded=True):
-            render_incident_tabs(inc, state["repeats"], state["mitre_cache"], user)
+        render_incident_card(inc, state["repeats"], state["mitre_cache"], user, "queue")
 
-with views[1]:
+elif page == "Incidents":
     history = list(reversed(state["incidents"]))
+    st.markdown(
+        f'<div class="page-head"><div><h1 class="page-title">All Incidents</h1><p class="page-sub">Complete incident history across all triage and containment states.</p></div><div class="page-count">{len(history)} total incidents</div></div>',
+        unsafe_allow_html=True,
+    )
     if not history:
         st.info("No recorded incidents yet.")
     for inc in history:
-        label = f"[{inc.get('status')}] [{inc.get('priority')}] {inc.get('incident_id')} | {inc.get('rule_id')} | {inc.get('mitre_id')} -> {inc.get('target')}"
-        with st.expander(label, expanded=False):
-            render_incident_tabs(inc, state["repeats"], state["mitre_cache"], user)
+        render_incident_card(inc, state["repeats"], state["mitre_cache"], user, "all")
 
-with views[2]:
+elif page == "Repeats":
     repeats = list(reversed(state["repeats"]))
-    if not repeats:
-        st.info("No repeat attacks suppressed yet.")
-    else:
-        st.dataframe(repeats, use_container_width=True)
+    st.markdown(
+        f'<div class="page-head"><div><h1 class="page-title">Repeat Suppressions</h1><p class="page-sub">Repeated hits from already-blocked targets in data/repeat_attacks.jsonl that bypassed AI triage and Gmail alerts.</p></div><div class="page-count">{len(repeats)} suppressed events</div></div>',
+        unsafe_allow_html=True,
+    )
+    with st.container(border=True):
+        if not repeats:
+            st.info("No repeat attacks suppressed yet.")
+        else:
+            st.dataframe(repeats, use_container_width=True, hide_index=True)
 
-with views[3]:
-    st.subheader("Active UFW Firewall Rules")
-    st.code("\n".join(state["ufw_status"]) or "No rules returned", language="text")
-    st.subheader("Live Sensor Heartbeat (Last 50 Stdout Lines)")
-    st.code("\n".join(state["stdout_tail"]) or "Sensor log is empty.", language="text")
-    if st.button("Prepare Full sensor.log Download"):
-        full_log = agent_get("/sensor_log").get("sensor_log", "")
-        st.download_button("Download Full sensor.log", data=full_log, file_name="sensor.log", mime="text/plain")
+elif page == "Sensor":
+    h_left, h_right = st.columns([2.2, 2.0])
+    with h_left:
+        st.markdown(
+            '<div class="page-head"><div><h1 class="page-title">Sensor Heartbeat &amp; Firewall</h1><p class="page-sub">Manage packet capture, interface preparation, active ufw rules, and sensor stdout logs.</p></div></div>',
+            unsafe_allow_html=True,
+        )
+    with h_right:
+        if can_operate:
+            b1, b2, b3, b4 = st.columns(4)
+            if b1.button("Start", type="primary", use_container_width=True):
+                agent_post("/action/start_sensor", user)
+                st.rerun()
+            if b2.button("Stop", use_container_width=True):
+                agent_post("/action/stop_sensor", user)
+                st.rerun()
+            if b3.button("Prepare Net", use_container_width=True):
+                res = agent_post("/action/ensure_network", user)
+                st.success(res.get("result"))
+                st.rerun()
+            if b4.button("Unblock", use_container_width=True):
+                res = agent_post("/action/unblock_ip", user, {"target": "10.0.0.10"})
+                st.info(res.get("result"))
+                st.rerun()
 
-with views[4]:
-    st.subheader("Dashboard User & Action Audit Trail (SQLite)")
-    st.dataframe(list_audit_logs(200), use_container_width=True)
+    with st.container(border=True):
+        st.markdown("**Live Firewall (ufw status numbered)**")
+        st.code("\n".join(state["ufw_status"]) or "No rules returned", language="text")
 
-if user["role"] == "admin":
-    with views[5]:
-        st.subheader("Registered Accounts (Single Admin Enforced)")
-        st.dataframe(list_users(), use_container_width=True)
-        c_add, c_del = st.columns(2)
-        with c_add:
-            with st.form("add_member_form"):
-                nu = st.text_input("New username")
-                np = st.text_input("Temporary password (10+ chars)", type="password")
+    with st.container(border=True):
+        c_l, c_r = st.columns([3, 1.3])
+        c_l.markdown("**Sensor Stdout (data/sensor.log — last 50 lines)**")
+        if c_r.button("Prepare Full sensor.log Download", use_container_width=True):
+            full_log = agent_get("/sensor_log").get("sensor_log", "")
+            st.download_button("Download Full sensor.log", data=full_log, file_name="sensor.log", mime="text/plain", use_container_width=True)
+        st.code("\n".join(state["stdout_tail"]) or "Sensor log is empty.", language="text")
+
+elif page == "Audit":
+    logs = list_audit_logs(200)
+    st.markdown(
+        f'<div class="page-head"><div><h1 class="page-title">Audit Trail</h1><p class="page-sub">Latest 200 rows from SQLite audit_logs newest-first, tracking logins, logouts, accounts, sensor controls, and containment decisions.</p></div><div class="page-count">Showing latest {len(logs)} rows</div></div>',
+        unsafe_allow_html=True,
+    )
+    with st.container(border=True):
+        if not logs:
+            st.info("No audit entries recorded yet.")
+        else:
+            st.dataframe(logs, use_container_width=True, hide_index=True)
+
+elif page == "Accounts" and user["role"] == "admin":
+    users = list_users()
+    st.markdown(
+        f'<div class="page-head"><div><h1 class="page-title">Admin Accounts</h1><p class="page-sub">Visible to the admin role only. Manage registered analyst and viewer accounts.</p></div><div class="page-count">{len(users)} registered accounts</div></div>',
+        unsafe_allow_html=True,
+    )
+    with st.container(border=True):
+        st.dataframe(users, use_container_width=True, hide_index=True)
+
+    c_add, c_del = st.columns(2)
+    with c_add:
+        with st.container(border=True):
+            st.subheader("Add Account")
+            st.caption("Restricted to analyst or viewer roles with 10+ character passwords.")
+            with st.form("add_member_form", border=False):
+                nu = st.text_input("Username")
                 nr = st.selectbox("Role", ["analyst", "viewer"])
-                if st.form_submit_button("Add Account"):
+                np = st.text_input("Password", type="password", help="Minimum 10 characters.")
+                if st.form_submit_button("Create Account", type="primary"):
                     try:
                         create_member(user, nu, np, nr)
                         st.success(f"Created {nr} account '{nu}'.")
                         st.rerun()
                     except Exception as exc:
                         st.error(str(exc))
-        with c_del:
-            removable = [u["username"] for u in list_users() if u["role"] != "admin"]
+    with c_del:
+        with st.container(border=True):
+            st.subheader("Delete Account")
+            st.caption("Only non-admin accounts are eligible for deletion; the sole admin account cannot be removed.")
+            removable = [f"{u['username']} ({u['role']})" for u in users if u["role"] != "admin"]
             if removable:
-                with st.form("del_member_form"):
-                    target_u = st.selectbox("Select analyst/viewer to delete", removable)
-                    if st.form_submit_button("Delete Account"):
+                with st.form("del_member_form", border=False):
+                    choice = st.selectbox("Select non-admin account", removable)
+                    if st.form_submit_button("Delete Selected Account"):
+                        target_u = choice.split(" (", 1)[0]
                         try:
                             delete_member(user, target_u)
                             st.warning(f"Deleted '{target_u}'.")
