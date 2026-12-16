@@ -1,4 +1,4 @@
-﻿"""AegisSOAR Streamlit analyst console matching the Swiss-editorial layout."""
+﻿"""S.A.R.A.T.H.I. local Streamlit analyst console."""
 import base64
 import os
 from datetime import datetime, timedelta, timezone
@@ -18,13 +18,6 @@ from db import (
 )
 
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
-for _k in ("AGENTD_URL", "AGENTD_TOKEN", "BOOTSTRAP_TOKEN", "DASHBOARD_DB_PATH"):
-    if not os.getenv(_k):
-        try:
-            if _k in st.secrets:
-                os.environ[_k] = str(st.secrets[_k])
-        except Exception:
-            pass
 AGENTD_URL = os.getenv("AGENTD_URL", "http://192.168.56.101:9090").rstrip("/")
 AGENTD_TOKEN = os.getenv("AGENTD_TOKEN", "")
 APP_NAME = "S.A.R.A.T.H.I."
@@ -56,18 +49,15 @@ HARDENING_NOTES = {
 CSS = """
 <style>
 @import url('https://googleapis.com');
-@import url('https://googleapis.com');
-.sarathi-hero-title { font-family: 'Cinzel', serif; font-size: 1.95rem; font-weight: 800; letter-spacing: 0.14em; color: #0F172A; text-align: center; margin: 0.35rem 0 0.25rem 0; }
-.sarathi-hero-sub { font-family: 'Rajdhani', sans-serif; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0284C7; text-align: center; line-height: 1.35; margin: 0 0 1.25rem 0; }
-.logo-wrap { display: flex; justify-content: center; margin-bottom: 0.25rem; }
-.logo-wrap img { width: 112px; height: 112px; object-fit: contain; border-radius: 16px; background: #0F172A; padding: 8px; border: 1px solid #1E293B; }
 html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #0F172A; }
 .stApp { background-color: #F8FAFC; }
 header[data-testid="stHeader"] { background: transparent; }
 section[data-testid="stSidebar"] { background-color: #FFFFFF; border-right: 1px solid #E2E8F0; }
 section[data-testid="stSidebar"] > div { padding-top: 1.25rem; }
 .brand-header { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; font-weight: 700; color: #0F172A; margin-bottom: 1rem; }
-.brand-center { justify-content: center; margin-bottom: 1.25rem; font-size: 1.15rem; }
+.sarathi-hero-title { font-family: 'Cinzel', serif; font-size: 1.95rem; font-weight: 800; letter-spacing: 0.14em; color: #0F172A; text-align: center; margin: 0.35rem 0 0.25rem 0; }
+.sarathi-hero-sub { font-family: 'Rajdhani', sans-serif; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0284C7; text-align: center; line-height: 1.35; margin: 0 0 1.25rem 0; }
+.logo-wrap { display: flex; justify-content: center; margin-bottom: 0.25rem; }
 .top-strip {
     background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px;
     padding: 10px 16px; margin-bottom: 1.25rem;
@@ -90,7 +80,8 @@ section[data-testid="stSidebar"] > div { padding-top: 1.25rem; }
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
     background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px 12px; margin-bottom: 0.65rem;
 }
-.inc-title { font-size: 0.92rem; color: #0F172A; font-weight: 600; } .inc-meta { font-size: 0.78rem; color: #64748B; margin-top: 2px; }
+.inc-title { font-size: 0.92rem; color: #0F172A; font-weight: 600; }
+.inc-meta { font-size: 0.78rem; color: #64748B; margin-top: 2px; }
 .kv-table { width: 100%; border-collapse: collapse; margin-top: 0.35rem; font-size: 0.86rem; }
 .kv-table td { border: 1px solid #E2E8F0; padding: 10px 14px; vertical-align: top; }
 .kv-key { width: 28%; background: #F8FAFC; font-weight: 600; color: #334155; }
@@ -114,7 +105,6 @@ def get_logo_html(size: int = 112) -> str:
         return f'<img src="data:image/png;base64,{b64}" style="width:{size}px;height:{size}px;object-fit:contain;border-radius:14px;background:#0F172A;padding:6px;border:1px solid #1E293B;" alt="S.A.R.A.T.H.I. Logo"/>'
     return SHIELD_SVG
 
-
 def agent_get(path: str):
     headers = {"Authorization": f"Bearer {AGENTD_TOKEN}"}
     resp = requests.get(f"{AGENTD_URL}{path}", headers=headers, timeout=10)
@@ -122,50 +112,6 @@ def agent_get(path: str):
     return resp.json()
 
 def agent_post(path: str, user: dict, payload: dict | None = None):
-    if DEMO_MODE:
-        ds = demo_state()
-        body = dict(payload or {})
-        act = path.rsplit("/", 1)[-1]
-        if act == "start_sensor":
-            ds["sensor_running"] = True
-            res = "started (cloud demo)"
-        elif act == "stop_sensor":
-            ds["sensor_running"] = False
-            res = "stopped (cloud demo)"
-        elif act == "ensure_network":
-            ds["enp0s3"] = "enp0s3 UP 10.0.0.20/24"
-            res = "enp0s3 UP 10.0.0.20/24 (cloud demo)"
-        elif act == "approve_incident":
-            inc_id = body.get("incident_id", "")
-            match = next((r for r in ds["incidents"] if r.get("incident_id") == inc_id), None)
-            count = 0
-            if match:
-                for r in ds["incidents"]:
-                    if r.get("status") == "PENDING_APPROVAL" and r.get("recommended_action") == match.get("recommended_action") and r.get("target") == match.get("target"):
-                        r["status"] = "APPROVED_EXECUTED"
-                        count += 1
-                rule_line = f"[ {len(ds['ufw_status'])}] Anywhere DENY IN {match.get('target')}"
-                if rule_line not in ds["ufw_status"]:
-                    ds["ufw_status"].append(rule_line)
-            res = f"BLOCKED {match.get('target')} (resolved {count} matching incident(s) in demo)"
-        elif act == "dismiss_incident":
-            inc_id = body.get("incident_id", "")
-            for r in ds["incidents"]:
-                if r.get("incident_id") == inc_id:
-                    r["status"] = "DISMISSED"
-            res = "DISMISSED"
-        elif act == "block_ip":
-            t = body.get("target", "")
-            ds["ufw_status"].append(f"[ {len(ds['ufw_status'])}] Anywhere DENY IN {t}")
-            res = f"BLOCKED {t}"
-        elif act == "unblock_ip":
-            t = body.get("target", "")
-            ds["ufw_status"] = [ln for ln in ds["ufw_status"] if t not in ln]
-            res = f"UNBLOCKED {t}"
-        else:
-            res = "OK"
-        log_event(user["username"], user["role"], act, str(body.get("target") or body.get("incident_id") or "host"), res)
-        return {"ok": True, "result": res}
     headers = {"Authorization": f"Bearer {AGENTD_TOKEN}"}
     body = dict(payload or {})
     body["actor"] = user["username"]
@@ -191,10 +137,10 @@ def render_auth_gate():
         with st.container(border=True):
             if not has_admin():
                 st.subheader("Create Single Admin")
-                st.caption("No administrator exists in SQLite. Provision the sole admin account to unlock the console.")
+                st.caption("No administrator exists in SQLite. Provision the sole admin account using your .env Bootstrap Setup Token.")
                 with st.form("bootstrap_form", border=False):
                     u = st.text_input("Admin username", help="Minimum 3 characters.")
-                    tok = st.text_input("Bootstrap Setup Token", type="password", help="Required secret token from .env or Streamlit Secrets.")
+                    tok = st.text_input("Bootstrap Setup Token", type="password", help="Required secret token from dashboard/.env.")
                     p1 = st.text_input("Password", type="password", help="Minimum 10 characters (salted Argon2 hash).")
                     p2 = st.text_input("Confirm password", type="password")
                     submitted = st.form_submit_button("Create Single Admin", type="primary", use_container_width=True)
@@ -254,10 +200,8 @@ def render_incident_card(inc: dict, repeats: list, mitre_cache: dict, user: dict
         else "Manual analyst review (no automated OS change)"
     )
     status = str(inc.get("status", ""))
+    summary_txt = str(inc.get("what_happened") or "").strip() or f"Suspicious {rule_id} activity detected against {target}"
 
-    summary_txt = str(inc.get("what_happened") or "").strip()
-    if not summary_txt:
-        summary_txt = f"Suspicious {rule_id} activity detected against {target}"
     with st.container(border=True):
         st.markdown(
             f'<div class="inc-banner">'
@@ -276,7 +220,7 @@ def render_incident_card(inc: dict, repeats: list, mitre_cache: dict, user: dict
         with tab_what:
             st.markdown(
                 kv_table_html([
-                    ("Event & Summary", f"<code>{inc.get('timestamp')}</code> &middot; <code>{rule_id}</code> on sensor host <code>10.0.0.20</code>. {inc.get('what_happened', 'Suspicious activity crossed threshold.')}"),
+                    ("Event & Summary", f"<code>{inc.get('timestamp')}</code> &middot; <code>{rule_id}</code> on sensor host <code>10.0.0.20</code>. {summary_txt}"),
                     ("Target vs. Threat-Intel Alias", f"Real target: <code>{target}</code> &middot; VirusTotal IOC alias: <code>185.220.101.4</code> (used solely for public threat-intel lookups on private lab IPs)."),
                     ("Status & Suppressed Repeats", f"<code>{status}</code> &middot; <code>{prior_repeats}</code> subsequent repeat hits recorded for <code>{target}</code> in <code>repeat_attacks.jsonl</code>."),
                     ("Sanitized Evidence", "Sensitive credentials, usernames, and tokens are stripped before queuing so analysts review clean telemetry safely."),
@@ -302,7 +246,7 @@ def render_incident_card(inc: dict, repeats: list, mitre_cache: dict, user: dict
             hardening = HARDENING_NOTES.get(mitre_id, "Apply least-privilege network and account controls after containment.")
             st.markdown(
                 kv_table_html([
-                    ("Containment Command", f"Executing approval runs <code>{cmd_preview}</code> via <code>soc-agentd</code> without pausing <code>soc_monitor.py</code>."),
+                    ("Containment Command", f"Executing approval runs <code>{cmd_preview}</code> via <code>soc-agentd</code> without pausing <code>soc_monitor.py</code> (and auto-resolves matching pending items)."),
                     ("Collateral-Access Impact", "Management SSH and dashboard control stay bound to <code>192.168.56.1 &harr; 192.168.56.101</code>, keeping operator access isolated."),
                     ("Post-Action Verification", f"Verify the rule under Sensor &rarr; Live Firewall and confirm retries from <code>{target}</code> route into Repeat Suppressions."),
                     ("Rollback & Hardening", f"Use Unblock / Unlock in Sensor controls to revert. Long-term fix: {hardening}"),
@@ -332,75 +276,11 @@ if "user" not in st.session_state:
 user = st.session_state["user"]
 can_operate = user["role"] in {"admin", "analyst"}
 
-def demo_state() -> dict:
-    if "demo_state" not in st.session_state:
-        st.session_state["demo_state"] = {
-            "demo_mode": True,
-            "sensor_running": True,
-            "sensor_pid": 4120,
-            "enp0s3": "enp0s3 UP 10.0.0.20/24",
-            "ufw_status": [
-                "Status: active",
-                "[ 1] 22 ALLOW IN 192.168.56.1",
-                "[ 2] 9090 ALLOW IN 192.168.56.1",
-            ],
-            "incidents": [
-                {
-                    "incident_id": "demo71a2",
-                    "timestamp": "2026-12-16T09:45:12+00:00",
-                    "priority": "P2",
-                    "rule_id": "WEB-002",
-                    "what_happened": "Multiple SQL injection probes detected against the internal web server",
-                    "reason": "Double-decoded UNION SELECT and OR 1=1 payloads crossed threshold within 900s; threat-intel lookup flagged public test alias.",
-                    "mitre_id": "T1190",
-                    "mitre_name": "Exploit Public-Facing Application",
-                    "mitre_tactics": "Initial Access",
-                    "mitre_url": "https://mitre.org",
-                    "recommended_action": "BLOCK_IP",
-                    "target": "10.0.0.10",
-                    "status": "PENDING_APPROVAL",
-                },
-                {
-                    "incident_id": "demo88c4",
-                    "timestamp": "2026-12-16T09:42:05+00:00",
-                    "priority": "P2",
-                    "rule_id": "LIN-001",
-                    "what_happened": "Multiple SSH login failures indicating a credential brute-force attempt",
-                    "reason": "Repeated OpenSSH authentication failures exceeded threshold in rolling window.",
-                    "mitre_id": "T1110.001",
-                    "mitre_name": "Password Guessing",
-                    "mitre_tactics": "Credential Access",
-                    "mitre_url": "https://mitre.org",
-                    "recommended_action": "BLOCK_IP",
-                    "target": "10.0.0.10",
-                    "status": "PENDING_APPROVAL",
-                },
-            ],
-            "repeats": [
-                {
-                    "timestamp": "2026-12-16T09:46:01+00:00",
-                    "target": "10.0.0.10",
-                    "rule_id": "NET-001",
-                    "status": "ALREADY_BLOCKED_SUPPRESSED",
-                    "detail": "Network Port & Service Discovery",
-                }
-            ],
-            "audit": [],
-            "stdout_tail": [
-                "[+] Layer 1 Sensor started (Cloud Demo Mode ? private lab host 192.168.56.101 offline).",
-                "[*] Layer 1 Sensor active on any (15s capture window)...",
-                "[L1 VERIFIED] WEB-002 (SQL Injection / Web Exploit Probing | T1190) -> Queued.",
-            ],
-            "mitre_cache": {},
-        }
-    return st.session_state["demo_state"]
-
-DEMO_MODE = False
 try:
     state = agent_get("/state")
-except Exception:
-    DEMO_MODE = True
-    state = demo_state()
+except Exception as exc:
+    st.error(f"Cannot reach Ubuntu daemon at {AGENTD_URL}: {exc}. Confirm your Ubuntu VM is running and soc-agentd is active.")
+    st.stop()
 
 pending_count = sum(1 for r in state["incidents"] if r.get("status") == "PENDING_APPROVAL")
 is_running = bool(state["sensor_running"])
@@ -446,7 +326,7 @@ iface_txt = "10.0.0.20" if enp0s3_ok else "missing IP"
 st.markdown(
     f'<div class="top-strip">'
     f'<div>Sensor: {status_badge} &nbsp;&nbsp;&middot;&nbsp;&nbsp; <code>enp0s3: {iface_txt}</code> &nbsp;&nbsp;&middot;&nbsp;&nbsp; Pending: <strong>{pending_count}</strong></div>'
-    f'<div>{"Cloud Demo Mode (Lab Host Offline) &middot; " if DEMO_MODE else ""}Updated {ist_now}</div>'
+    f'<div>Updated {ist_now}</div>'
     f'</div>',
     unsafe_allow_html=True,
 )
