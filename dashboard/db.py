@@ -1,25 +1,25 @@
-﻿"""Single-admin SQLite user store and immutable audit trail for the SOC dashboard.
-This module enforces at most one admin account using a partial unique SQLite index, hashes passwords with Argon2id via argon2-cffi, blocks deleting the admin account, and logs every login, account edit, and response action in audit_logs:"""
+﻿"""Single-admin SQLite user store with bootstrap-token protection and audit trail."""
+import hmac
 import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
-DB_PATH = os.getenv("DASHBOARD_DB_PATH", os.path.join(os.path.dirname(__file__), "dashboard.db"))
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = Path(os.getenv("DASHBOARD_DB_PATH") or (BASE_DIR / "dashboard.db")).resolve()
 ALLOWED_MANAGED_ROLES = {"analyst", "viewer"}
 ph = PasswordHasher()
-
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-
 @contextmanager
 def get_conn():
-    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=10)
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(DB_PATH), timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
@@ -28,7 +28,6 @@ def get_conn():
         conn.commit()
     finally:
         conn.close()
-
 
 def init_db():
     with get_conn() as conn:
@@ -64,12 +63,10 @@ def init_db():
             """
         )
 
-
 def has_admin() -> bool:
     with get_conn() as conn:
         row = conn.execute("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").fetchone()
         return row is not None
-
 
 def log_event(actor: str, actor_role: str, action: str, target: str, details: str = ""):
     with get_conn() as conn:
@@ -81,8 +78,10 @@ def log_event(actor: str, actor_role: str, action: str, target: str, details: st
             (now_iso(), actor, actor_role, action, target, details),
         )
 
-
-def bootstrap_admin(username: str, password: str):
+def bootstrap_admin(username: str, password: str, provided_token: str = ""):
+    expected_token = os.getenv("BOOTSTRAP_TOKEN", "").strip()
+    if expected_token and not hmac.compare_digest(provided_token.strip(), expected_token):
+        raise PermissionError("Invalid Bootstrap Setup Token.")
     clean_user = username.strip().lower()
     if len(clean_user) < 3 or len(password) < 10:
         raise ValueError("Username needs 3+ characters and password needs 10+ characters.")
@@ -96,7 +95,6 @@ def bootstrap_admin(username: str, password: str):
             (clean_user, pw_hash, now_iso()),
         )
     log_event(clean_user, "admin", "bootstrap_admin", clean_user, "Initial single admin created")
-
 
 def authenticate(username: str, password: str):
     clean_user = username.strip().lower()
@@ -117,7 +115,6 @@ def authenticate(username: str, password: str):
     log_event(user["username"], user["role"], "login_success", user["username"], "Authenticated via Argon2")
     return user
 
-
 def create_member(actor_user: dict, username: str, password: str, role: str):
     if actor_user.get("role") != "admin":
         raise PermissionError("Only the admin can add accounts.")
@@ -137,7 +134,6 @@ def create_member(actor_user: dict, username: str, password: str, role: str):
         )
     log_event(actor_user["username"], "admin", "create_user", clean_user, f"Assigned role={role}")
 
-
 def delete_member(actor_user: dict, username: str):
     if actor_user.get("role") != "admin":
         raise PermissionError("Only the admin can delete accounts.")
@@ -154,14 +150,12 @@ def delete_member(actor_user: dict, username: str):
         conn.execute("DELETE FROM users WHERE username = ?", (clean_user,))
     log_event(actor_user["username"], "admin", "delete_user", clean_user, f"Removed role={row['role']}")
 
-
 def list_users() -> list:
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT username, role, created_by, created_at FROM users ORDER BY id ASC"
         ).fetchall()
         return [dict(r) for r in rows]
-
 
 def list_audit_logs(limit: int = 200) -> list:
     with get_conn() as conn:
