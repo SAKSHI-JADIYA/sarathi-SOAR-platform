@@ -1,4 +1,5 @@
 ﻿"""AegisSOAR Streamlit analyst console matching the Swiss-editorial layout."""
+import base64
 import os
 from datetime import datetime, timedelta, timezone
 import requests
@@ -48,7 +49,11 @@ HARDENING_NOTES = {
 CSS = """
 <style>
 @import url('https://googleapis.com');
-.sarathi-script { font-family: 'Caveat', cursive; font-size: 1.55rem; font-weight: 700; color: #334155; text-align: center; line-height: 1.25; margin: -0.6rem 0 1.25rem 0; }
+@import url('https://googleapis.com');
+.sarathi-hero-title { font-family: 'Cinzel', serif; font-size: 1.95rem; font-weight: 800; letter-spacing: 0.14em; color: #0F172A; text-align: center; margin: 0.35rem 0 0.25rem 0; }
+.sarathi-hero-sub { font-family: 'Rajdhani', sans-serif; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0284C7; text-align: center; line-height: 1.35; margin: 0 0 1.25rem 0; }
+.logo-wrap { display: flex; justify-content: center; margin-bottom: 0.25rem; }
+.logo-wrap img { width: 112px; height: 112px; object-fit: contain; border-radius: 16px; background: #0F172A; padding: 8px; border: 1px solid #1E293B; }
 html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #0F172A; }
 .stApp { background-color: #F8FAFC; }
 header[data-testid="stHeader"] { background: transparent; }
@@ -95,6 +100,14 @@ st.markdown(CSS, unsafe_allow_html=True)
 
 SHIELD_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
 
+def get_logo_html(size: int = 112) -> str:
+    logo_path = os.path.join(os.path.dirname(__file__), "assets", "image.png")
+    if os.path.exists(logo_path):
+        b64 = base64.b64encode(open(logo_path, "rb").read()).decode("ascii")
+        return f'<img src="data:image/png;base64,{b64}" style="width:{size}px;height:{size}px;object-fit:contain;border-radius:14px;background:#0F172A;padding:6px;border:1px solid #1E293B;" alt="S.A.R.A.T.H.I. Logo"/>'
+    return SHIELD_SVG
+
+
 def agent_get(path: str):
     headers = {"Authorization": f"Bearer {AGENTD_TOKEN}"}
     resp = requests.get(f"{AGENTD_URL}{path}", headers=headers, timeout=10)
@@ -121,8 +134,9 @@ def agent_post(path: str, user: dict, payload: dict | None = None):
 def render_auth_gate():
     _, center, _ = st.columns([1.2, 1.4, 1.2])
     with center:
-        st.markdown(f'<div class="brand-header brand-center" style="font-size:1.5rem;">{SHIELD_SVG}<span>{APP_NAME}</span></div>', unsafe_allow_html=True)
-        st.markdown('<div class="sarathi-script">Security Automation, Response, Analytics &amp; Threat Intelligence</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="logo-wrap">{get_logo_html(112)}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sarathi-hero-title">{APP_NAME}</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sarathi-hero-sub">Security Automation, Response, Analytics &amp; Threat Intelligence</div>', unsafe_allow_html=True)
         with st.container(border=True):
             if not has_admin():
                 st.subheader("Create Single Admin")
@@ -278,7 +292,7 @@ enp0s3_ok = "10.0.0.20/24" in state["enp0s3"]
 ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M:%S %p IST")
 
 with st.sidebar:
-    st.markdown(f'<div class="brand-header">{SHIELD_SVG}<span>{APP_NAME}</span></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="brand-header">{get_logo_html(30)}<span>{APP_NAME}</span></div>', unsafe_allow_html=True)
     nav_items = ["Queue", "Incidents", "Repeats", "Sensor", "Audit"]
     if user["role"] == "admin":
         nav_items.append("Accounts")
