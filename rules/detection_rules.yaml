@@ -1,0 +1,52 @@
+rules:
+  - id: LIN-001
+    title: SSH Brute Force or Password Spraying
+    source: auth_log
+    pattern: "(?:Failed password for (?:invalid user )?\\S+ from|maximum authentication attempts exceeded for (?:invalid user )?\\S+ from|penalty: failed authentication.*\\[|rhost=)(\\d+\\.\\d+\\.\\d+\\.\\d+)"
+    threshold: 3
+    window_seconds: 900
+    mitre_id: T1110.001
+    default_action: BLOCK_IP
+
+  - id: LIN-002
+    title: Unauthorized Sudo Privilege Escalation
+    source: auth_log
+    pattern: "sudo:\\s+(?!sakshi\\b|root\\b)(\\S+)\\s+:.*COMMAND=(.*)"
+    threshold: 1
+    window_seconds: 300
+    mitre_id: T1548.003
+    default_action: LOCK_USER
+
+  - id: LIN-003
+    title: Local Persistence Account Created
+    source: auth_log
+    pattern: "new user: name=([^,\\s]+)"
+    threshold: 1
+    window_seconds: 300
+    mitre_id: T1136.001
+    default_action: LOCK_USER
+
+  - id: WEB-002
+    title: SQL Injection or Web Exploit Probing
+    source: apache_log
+    pattern: "^(\\d+\\.\\d+\\.\\d+\\.\\d+).*(?:UNION(?:%20|\\+|\\s)+SELECT|OR(?:%20|\\+|\\s)+1=1|\\.\\./|sqlmap)"
+    threshold: 3
+    window_seconds: 900
+    mitre_id: T1190
+    default_action: BLOCK_IP
+
+  - id: WEB-001
+    title: Web Directory Fuzzing or Auth Error Burst
+    source: apache_log
+    pattern: "^(\\d+\\.\\d+\\.\\d+\\.\\d+).*(?:/admin|/wp-login|gobuster|nikto|ffuf|dirb|\" (?:401|403|404|500) )"
+    threshold: 5
+    window_seconds: 900
+    mitre_id: T1595.003
+    default_action: BLOCK_IP
+
+  - id: NET-001
+    title: High-Volume Network Recon or Flood
+    source: network
+    packet_threshold: 30
+    mitre_id: T1046
+    default_action: BLOCK_IP
