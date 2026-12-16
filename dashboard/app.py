@@ -77,7 +77,7 @@ section[data-testid="stSidebar"] > div { padding-top: 1.25rem; }
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
     background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px 12px; margin-bottom: 0.65rem;
 }
-.inc-title { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.84rem; color: #0F172A; font-weight: 600; }
+.inc-title { font-size: 0.92rem; color: #0F172A; font-weight: 600; } .inc-meta { font-size: 0.78rem; color: #64748B; margin-top: 2px; }
 .kv-table { width: 100%; border-collapse: collapse; margin-top: 0.35rem; font-size: 0.86rem; }
 .kv-table td { border: 1px solid #E2E8F0; padding: 10px 14px; vertical-align: top; }
 .kv-key { width: 28%; background: #F8FAFC; font-weight: 600; color: #334155; }
@@ -187,10 +187,17 @@ def render_incident_card(inc: dict, repeats: list, mitre_cache: dict, user: dict
     )
     status = str(inc.get("status", ""))
 
+    summary_txt = str(inc.get("what_happened") or "").strip()
+    if not summary_txt:
+        summary_txt = f"Suspicious {rule_id} activity detected against {target}"
     with st.container(border=True):
         st.markdown(
             f'<div class="inc-banner">'
-            f'<div>{priority_pill(inc.get("priority", "P3"))} &nbsp;<span class="inc-title">{inc_id} &nbsp;|&nbsp; {rule_id} &nbsp;|&nbsp; {mitre_id} &rarr; {cmd_preview}</span></div>'
+            f'<div style="display:flex;align-items:flex-start;gap:10px;">'
+            f'{priority_pill(inc.get("priority", "P3"))}'
+            f'<div><div class="inc-title">{summary_txt}</div>'
+            f'<div class="inc-meta">Target: <code>{target}</code> &middot; Action: <code>{cmd_preview}</code> &middot; {mitre_id} &middot; ID {inc_id}</div></div>'
+            f'</div>'
             f'<span class="pill pill-neutral">{status}</span>'
             f'</div>',
             unsafe_allow_html=True,

@@ -231,9 +231,33 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, {"error": "incident_not_pending"})
                 return
             result = apply_approved_action(match)
-            update_incident_status(inc_id, "APPROVED_EXECUTED", result)
-            append_audit(actor, "approve_incident", match.get("target", ""), result)
-            self._send(200, {"ok": True, "result": result})
+            req_action = match.get("recommended_action")
+            req_target = match.get("target")
+            resolved_count = 0
+            with open(INCIDENTS_PATH, "r+", encoding="utf-8") as f:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+                all_rows = [json.loads(ln) for ln in f if ln.strip()]
+                for row in all_rows:
+                    if (
+                        row.get("status") == "PENDING_APPROVAL"
+                        and row.get("recommended_action") == req_action
+                        and row.get("target") == req_target
+                    ):
+                        row["status"] = "APPROVED_EXECUTED"
+                        row["resolved_at"] = now_iso()
+                        row["resolution_note"] = (
+                            result if row.get("incident_id") == inc_id
+                            else f"Auto-resolved with {inc_id} ({result})"
+                        )
+                        resolved_count += 1
+                f.seek(0)
+                f.truncate()
+                for row in all_rows:
+                    f.write(json.dumps(row) + "\n")
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            summary = f"{result} (resolved {resolved_count} matching incident(s))"
+            append_audit(actor, "approve_incident", str(req_target), summary)
+            self._send(200, {"ok": True, "result": summary})
             return
         if self.path == "/action/dismiss_incident":
             inc_id = str(body.get("incident_id", ""))
