@@ -19,7 +19,7 @@ from db import (
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 AGENTD_URL = os.getenv("AGENTD_URL", "http://192.168.56.101:9090").rstrip("/")
 AGENTD_TOKEN = os.getenv("AGENTD_TOKEN", "")
-APP_NAME = "AegisSOAR"
+APP_NAME = "S.A.R.A.T.H.I."
 
 st.set_page_config(page_title=APP_NAME, layout="wide", initial_sidebar_state="expanded")
 init_db()
