@@ -1,6 +1,6 @@
 ﻿"""AegisSOAR Streamlit analyst console matching the Swiss-editorial layout."""
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import requests
 import streamlit as st
 from dotenv import load_dotenv
@@ -48,6 +48,7 @@ HARDENING_NOTES = {
 CSS = """
 <style>
 @import url('https://googleapis.com');
+.sarathi-script { font-family: 'Caveat', cursive; font-size: 1.55rem; font-weight: 700; color: #334155; text-align: center; line-height: 1.25; margin: -0.6rem 0 1.25rem 0; }
 html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #0F172A; }
 .stApp { background-color: #F8FAFC; }
 header[data-testid="stHeader"] { background: transparent; }
@@ -120,7 +121,8 @@ def agent_post(path: str, user: dict, payload: dict | None = None):
 def render_auth_gate():
     _, center, _ = st.columns([1.2, 1.4, 1.2])
     with center:
-        st.markdown(f'<div class="brand-header brand-center">{SHIELD_SVG}<span>{APP_NAME}</span></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="brand-header brand-center" style="font-size:1.5rem;">{SHIELD_SVG}<span>{APP_NAME}</span></div>', unsafe_allow_html=True)
+        st.markdown('<div class="sarathi-script">Security Automation, Response, Analytics &amp; Threat Intelligence</div>', unsafe_allow_html=True)
         with st.container(border=True):
             if not has_admin():
                 st.subheader("Create Single Admin")
@@ -273,7 +275,7 @@ except Exception as exc:
 pending_count = sum(1 for r in state["incidents"] if r.get("status") == "PENDING_APPROVAL")
 is_running = bool(state["sensor_running"])
 enp0s3_ok = "10.0.0.20/24" in state["enp0s3"]
-utc_now = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M:%S %p IST")
 
 with st.sidebar:
     st.markdown(f'<div class="brand-header">{SHIELD_SVG}<span>{APP_NAME}</span></div>', unsafe_allow_html=True)
@@ -314,7 +316,7 @@ iface_txt = "10.0.0.20" if enp0s3_ok else "missing IP"
 st.markdown(
     f'<div class="top-strip">'
     f'<div>Sensor: {status_badge} &nbsp;&nbsp;&middot;&nbsp;&nbsp; <code>enp0s3: {iface_txt}</code> &nbsp;&nbsp;&middot;&nbsp;&nbsp; Pending: <strong>{pending_count}</strong></div>'
-    f'<div>Updated {utc_now}</div>'
+    f'<div>Updated {ist_now}</div>'
     f'</div>',
     unsafe_allow_html=True,
 )
