@@ -18,6 +18,13 @@ from db import (
 )
 
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+for _k in ("AGENTD_URL", "AGENTD_TOKEN", "BOOTSTRAP_TOKEN", "DASHBOARD_DB_PATH"):
+    if not os.getenv(_k):
+        try:
+            if _k in st.secrets:
+                os.environ[_k] = str(st.secrets[_k])
+        except Exception:
+            pass
 AGENTD_URL = os.getenv("AGENTD_URL", "http://192.168.56.101:9090").rstrip("/")
 AGENTD_TOKEN = os.getenv("AGENTD_TOKEN", "")
 APP_NAME = "S.A.R.A.T.H.I."
@@ -115,6 +122,50 @@ def agent_get(path: str):
     return resp.json()
 
 def agent_post(path: str, user: dict, payload: dict | None = None):
+    if DEMO_MODE:
+        ds = demo_state()
+        body = dict(payload or {})
+        act = path.rsplit("/", 1)[-1]
+        if act == "start_sensor":
+            ds["sensor_running"] = True
+            res = "started (cloud demo)"
+        elif act == "stop_sensor":
+            ds["sensor_running"] = False
+            res = "stopped (cloud demo)"
+        elif act == "ensure_network":
+            ds["enp0s3"] = "enp0s3 UP 10.0.0.20/24"
+            res = "enp0s3 UP 10.0.0.20/24 (cloud demo)"
+        elif act == "approve_incident":
+            inc_id = body.get("incident_id", "")
+            match = next((r for r in ds["incidents"] if r.get("incident_id") == inc_id), None)
+            count = 0
+            if match:
+                for r in ds["incidents"]:
+                    if r.get("status") == "PENDING_APPROVAL" and r.get("recommended_action") == match.get("recommended_action") and r.get("target") == match.get("target"):
+                        r["status"] = "APPROVED_EXECUTED"
+                        count += 1
+                rule_line = f"[ {len(ds['ufw_status'])}] Anywhere DENY IN {match.get('target')}"
+                if rule_line not in ds["ufw_status"]:
+                    ds["ufw_status"].append(rule_line)
+            res = f"BLOCKED {match.get('target')} (resolved {count} matching incident(s) in demo)"
+        elif act == "dismiss_incident":
+            inc_id = body.get("incident_id", "")
+            for r in ds["incidents"]:
+                if r.get("incident_id") == inc_id:
+                    r["status"] = "DISMISSED"
+            res = "DISMISSED"
+        elif act == "block_ip":
+            t = body.get("target", "")
+            ds["ufw_status"].append(f"[ {len(ds['ufw_status'])}] Anywhere DENY IN {t}")
+            res = f"BLOCKED {t}"
+        elif act == "unblock_ip":
+            t = body.get("target", "")
+            ds["ufw_status"] = [ln for ln in ds["ufw_status"] if t not in ln]
+            res = f"UNBLOCKED {t}"
+        else:
+            res = "OK"
+        log_event(user["username"], user["role"], act, str(body.get("target") or body.get("incident_id") or "host"), res)
+        return {"ok": True, "result": res}
     headers = {"Authorization": f"Bearer {AGENTD_TOKEN}"}
     body = dict(payload or {})
     body["actor"] = user["username"]
@@ -143,6 +194,7 @@ def render_auth_gate():
                 st.caption("No administrator exists in SQLite. Provision the sole admin account to unlock the console.")
                 with st.form("bootstrap_form", border=False):
                     u = st.text_input("Admin username", help="Minimum 3 characters.")
+                    tok = st.text_input("Bootstrap Setup Token", type="password", help="Required secret token from .env or Streamlit Secrets.")
                     p1 = st.text_input("Password", type="password", help="Minimum 10 characters (salted Argon2 hash).")
                     p2 = st.text_input("Confirm password", type="password")
                     submitted = st.form_submit_button("Create Single Admin", type="primary", use_container_width=True)
@@ -151,7 +203,7 @@ def render_auth_gate():
                         st.error("Passwords do not match.")
                     else:
                         try:
-                            bootstrap_admin(u, p1)
+                            bootstrap_admin(u, p1, tok)
                             st.success("Admin created. Sign in below.")
                             st.rerun()
                         except Exception as exc:
@@ -280,11 +332,75 @@ if "user" not in st.session_state:
 user = st.session_state["user"]
 can_operate = user["role"] in {"admin", "analyst"}
 
+def demo_state() -> dict:
+    if "demo_state" not in st.session_state:
+        st.session_state["demo_state"] = {
+            "demo_mode": True,
+            "sensor_running": True,
+            "sensor_pid": 4120,
+            "enp0s3": "enp0s3 UP 10.0.0.20/24",
+            "ufw_status": [
+                "Status: active",
+                "[ 1] 22 ALLOW IN 192.168.56.1",
+                "[ 2] 9090 ALLOW IN 192.168.56.1",
+            ],
+            "incidents": [
+                {
+                    "incident_id": "demo71a2",
+                    "timestamp": "2026-12-16T09:45:12+00:00",
+                    "priority": "P2",
+                    "rule_id": "WEB-002",
+                    "what_happened": "Multiple SQL injection probes detected against the internal web server",
+                    "reason": "Double-decoded UNION SELECT and OR 1=1 payloads crossed threshold within 900s; threat-intel lookup flagged public test alias.",
+                    "mitre_id": "T1190",
+                    "mitre_name": "Exploit Public-Facing Application",
+                    "mitre_tactics": "Initial Access",
+                    "mitre_url": "https://mitre.org",
+                    "recommended_action": "BLOCK_IP",
+                    "target": "10.0.0.10",
+                    "status": "PENDING_APPROVAL",
+                },
+                {
+                    "incident_id": "demo88c4",
+                    "timestamp": "2026-12-16T09:42:05+00:00",
+                    "priority": "P2",
+                    "rule_id": "LIN-001",
+                    "what_happened": "Multiple SSH login failures indicating a credential brute-force attempt",
+                    "reason": "Repeated OpenSSH authentication failures exceeded threshold in rolling window.",
+                    "mitre_id": "T1110.001",
+                    "mitre_name": "Password Guessing",
+                    "mitre_tactics": "Credential Access",
+                    "mitre_url": "https://mitre.org",
+                    "recommended_action": "BLOCK_IP",
+                    "target": "10.0.0.10",
+                    "status": "PENDING_APPROVAL",
+                },
+            ],
+            "repeats": [
+                {
+                    "timestamp": "2026-12-16T09:46:01+00:00",
+                    "target": "10.0.0.10",
+                    "rule_id": "NET-001",
+                    "status": "ALREADY_BLOCKED_SUPPRESSED",
+                    "detail": "Network Port & Service Discovery",
+                }
+            ],
+            "audit": [],
+            "stdout_tail": [
+                "[+] Layer 1 Sensor started (Cloud Demo Mode ? private lab host 192.168.56.101 offline).",
+                "[*] Layer 1 Sensor active on any (15s capture window)...",
+                "[L1 VERIFIED] WEB-002 (SQL Injection / Web Exploit Probing | T1190) -> Queued.",
+            ],
+            "mitre_cache": {},
+        }
+    return st.session_state["demo_state"]
+
+DEMO_MODE = False
 try:
     state = agent_get("/state")
-except Exception as exc:
-    st.error(f"Cannot reach Ubuntu daemon at {AGENTD_URL}: {exc}")
-    st.stop()
+except Exception:
+    DEMO_MODE = True
+    state = demo_state()
 
 pending_count = sum(1 for r in state["incidents"] if r.get("status") == "PENDING_APPROVAL")
 is_running = bool(state["sensor_running"])
@@ -330,7 +446,7 @@ iface_txt = "10.0.0.20" if enp0s3_ok else "missing IP"
 st.markdown(
     f'<div class="top-strip">'
     f'<div>Sensor: {status_badge} &nbsp;&nbsp;&middot;&nbsp;&nbsp; <code>enp0s3: {iface_txt}</code> &nbsp;&nbsp;&middot;&nbsp;&nbsp; Pending: <strong>{pending_count}</strong></div>'
-    f'<div>Updated {ist_now}</div>'
+    f'<div>{"Cloud Demo Mode (Lab Host Offline) &middot; " if DEMO_MODE else ""}Updated {ist_now}</div>'
     f'</div>',
     unsafe_allow_html=True,
 )
