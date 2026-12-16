@@ -1,5 +1,12 @@
-.env
-*.pcap
-*.csv
-alert.json
+﻿.env
+**/.env
+**/.env.*
+.agent_token
+**/.agent_token
+*.db
+*.db-wal
+*.db-shm
 __pycache__/
+.venv/
+data/
+mitre_cache.json
