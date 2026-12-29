@@ -18,6 +18,7 @@ from db import (
 )
 
 from report_gen import generate_ciso_pdf
+import ui
 
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 AGENTD_URL = os.getenv("AGENTD_URL", "http://192.168.56.101:9090").rstrip("/")
@@ -48,48 +49,7 @@ HARDENING_NOTES = {
     "T1136.001": "Inspect /etc/passwd, /etc/group, and authorized_keys for unauthorized entries and remove unapproved local accounts.",
 }
 
-CSS = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap');
-html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #0F172A; }
-.stApp { background-color: #F8FAFC; }
-header[data-testid="stHeader"] { background: transparent; }
-section[data-testid="stSidebar"] { background-color: #FFFFFF; border-right: 1px solid #E2E8F0; }
-section[data-testid="stSidebar"] > div { padding-top: 1.25rem; }
-.brand-header { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; font-weight: 700; color: #0F172A; margin-bottom: 1rem; }
-.sarathi-hero-title { font-family: 'Cinzel', serif; font-size: 1.95rem; font-weight: 800; letter-spacing: 0.14em; color: #0F172A; text-align: center; margin: 0.35rem 0 0.25rem 0; }
-.sarathi-hero-sub { font-family: 'Rajdhani', sans-serif; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0284C7; text-align: center; line-height: 1.35; margin: 0 0 1.25rem 0; }
-.logo-wrap { display: flex; justify-content: center; margin-bottom: 0.25rem; }
-.top-strip { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 16px; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 0.85rem; color: #334155; }
-.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 0.78rem; }
-.pill-run { background: #DCFCE7; color: #166534; }
-.pill-stop { background: #FEE2E2; color: #991B1B; }
-.pill-neutral { background: #F1F5F9; color: #334155; border: 1px solid #E2E8F0; }
-.pill-assign { background: #E0F2FE; color: #075985; border: 1px solid #BAE6FD; }
-.pill-p1 { background: #FEE2E2; color: #991B1B; }
-.pill-p2 { background: #FFEDD5; color: #9A3412; }
-.pill-p3 { background: #FEF3C7; color: #92400E; }
-.pill-p4 { background: #E0F2FE; color: #075985; }
-.page-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 0.9rem; }
-.page-title { font-size: 1.45rem; font-weight: 700; color: #0F172A; margin: 0; line-height: 1.2; }
-.page-sub { font-size: 0.86rem; color: #64748B; margin: 4px 0 0 0; }
-.page-count { font-size: 0.82rem; color: #64748B; font-weight: 500; }
-.inc-banner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 14px; margin-bottom: 0.65rem; }
-.inc-title { font-size: 0.94rem; color: #0F172A; font-weight: 600; }
-.inc-meta { font-size: 0.78rem; color: #64748B; margin-top: 3px; }
-.kv-table { width: 100%; border-collapse: collapse; margin-top: 0.35rem; font-size: 0.86rem; }
-.kv-table td { border: 1px solid #E2E8F0; padding: 10px 14px; vertical-align: top; }
-.kv-key { width: 28%; background: #F8FAFC; font-weight: 600; color: #334155; }
-.kv-val { background: #FFFFFF; color: #1E293B; line-height: 1.45; }
-.stButton > button { border-radius: 8px; font-weight: 500; border: 1px solid #CBD5E1; }
-.stButton > button[kind="primary"] { background-color: #1E293B; border-color: #1E293B; color: #FFFFFF; }
-.stButton > button[kind="primary"]:hover { background-color: #0F172A; border-color: #0F172A; }
-div[data-testid="stVerticalBlockBorderWrapper"] { background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; }
-</style>
-"""
-st.markdown(CSS, unsafe_allow_html=True)
-
-SHIELD_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
+SHIELD_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0EA5E9" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
 
 
 def get_logo_html(size: int = 112) -> str:
@@ -125,12 +85,16 @@ def agent_post(path: str, user: dict, payload: dict | None = None):
 
 
 def render_auth_gate():
-    _, center, _ = st.columns([1.2, 1.4, 1.2])
+    ui.apply_theme(login=True)
+    center, art = st.columns([1, 1.25], gap="large")
+    with art:
+        bg = os.path.join(os.path.dirname(__file__), "assets", "login_bg.png")
+        if os.path.exists(bg):
+            st.image(bg, use_container_width=True)
+        else:
+            st.markdown(ui.LOCK_ART, unsafe_allow_html=True)
     with center:
-        st.markdown(f'<div class="logo-wrap">{get_logo_html(112)}</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="sarathi-hero-title">{APP_NAME}</div>', unsafe_allow_html=True)
-        st.markdown('<div class="sarathi-hero-sub">Security Automation, Response, Analytics &amp; Threat Intelligence</div>', unsafe_allow_html=True)
-        with st.container(border=True):
+        with st.container():
             if not has_admin():
                 st.subheader("Create Single Admin")
                 st.caption("No administrator exists in SQLite. Provision the sole admin account using your .env Bootstrap Setup Token.")
@@ -150,15 +114,13 @@ def render_auth_gate():
                             st.rerun()
                         except Exception as exc:
                             st.error(str(exc))
-                st.divider()
-                st.caption("SQLite partial unique index enforces a single admin account in dashboard/dashboard.db.")
             else:
-                st.subheader("Sign In")
-                st.caption("Authenticate with your local dashboard account to access SOC Workbook triage and sensor controls.")
-                with st.form("login_form", border=False):
-                    u = st.text_input("Username")
-                    p = st.text_input("Password", type="password")
-                    ok = st.form_submit_button("Sign In", type="primary", use_container_width=True)
+                with st.form("login_form"):
+                    st.markdown(f'<div class="welcome">Welcome to <em>{APP_NAME}</em></div><div class="signin">Sign in</div>', unsafe_allow_html=True)
+                    u = st.text_input("Username", placeholder="Enter your username")
+                    p = st.text_input("Password", type="password", placeholder="Enter your password")
+                    ok = st.form_submit_button("Sign in", type="primary", use_container_width=True)
+                    st.caption("Forgot your password? Contact your SOC administrator.")
                 if ok:
                     user = authenticate(u, p)
                     if user:
@@ -166,8 +128,6 @@ def render_auth_gate():
                         st.rerun()
                     else:
                         st.error("Invalid username or password.")
-                st.divider()
-                st.caption("Verified against salted Argon2 hashes in dashboard/dashboard.db. All login_success and login_failed events are recorded.")
     st.stop()
 
 
@@ -230,27 +190,13 @@ def render_incident_card(
     sla = build_sla_summary(inc, wf, ledger)
     assigned_to = sla["assigned_to"]
 
-    if user["role"] == "analyst" and status == "PENDING_APPROVAL" and assigned_to == user["username"]:
-        mark_first_response(inc_id)
-        wf = get_all_workflows().get(inc_id)
-        sla = build_sla_summary(inc, wf, ledger)
-
     summary_txt = str(inc.get("title") or inc.get("summary") or inc.get("mitre_name") or f"{rule_id} alert on {target}")
-    assign_badge = (
-        f"Assigned: {assigned_to}" if assigned_to != "Unassigned" else "Unassigned"
-    )
+    dot = {"P1": "🔴", "P2": "🟠", "P3": "🟡"}.get(str(inc.get("priority", "P3")), "🔵")
+    owner = "not assigned" if assigned_to == "Unassigned" else f"owner: {assigned_to}"
+    label = f"{dot} **{ui.headline(inc)}**  \n{inc.get('priority', 'P3')} · {sla['display_status']} · {owner} · SLA {sla['sla_state']} · {sla['created_ist']}"
 
-    with st.container(border=True):
-        st.markdown(
-            f'<div class="inc-banner"><div>'
-            f'{priority_pill(inc.get("priority", "P3"))} '
-            f'<span class="inc-title">{html.escape(summary_txt)}</span>'
-            f'<div class="inc-meta">{html.escape(sla["ticket_id"])} · Target: {html.escape(target)} · {html.escape(mitre_id)}</div>'
-            f'</div><div><span class="pill pill-assign">{html.escape(assign_badge)}</span> '
-            f'<span class="pill pill-neutral">SLA: {html.escape(sla["sla_state"])}</span> '
-            f'<span class="pill pill-neutral">{html.escape(sla["display_status"])}</span></div></div>',
-            unsafe_allow_html=True,
-        )
+    with st.expander(label.replace("_", "\\_")):
+        st.caption(f"{sla['ticket_id']} · {summary_txt}")
 
         if is_admin and status == "PENDING_APPROVAL":
             a_col1, a_col2, _ = st.columns([1.8, 1.0, 2.8])
@@ -273,12 +219,16 @@ def render_incident_card(
                 ("What happened", html.escape(f"{summary_txt} · target {target} · {prior_repeats} repeat hits")),
                 ("Why flagged", html.escape(str(inc.get("reason") or "Matched a detection rule threshold."))),
             ]), unsafe_allow_html=True)
-            with st.expander("Technical details"):
+            with st.popover("Technical details"):
                 url = str(inc.get("mitre_url") or mitre_entry.get("url") or "https://attack.mitre.org/")
                 st.markdown(f"**Rule {rule_id}:** {RULE_LOGIC_NOTES.get(rule_id, 'Layer-1 threshold rule.')}")
                 st.markdown(f"**MITRE:** [{mitre_id} {inc.get('mitre_name') or mitre_entry.get('name', '')}]({url}) · **Detected:** {sla['created_ist']}")
 
         with tab_act:
+            if user["role"] == "analyst" and assigned_to == user["username"] and status == "PENDING_APPROVAL" and not (wf or {}).get("first_responded_at"):
+                if st.button("Acknowledge ticket", key=f"{scope}_ack_{inc_id}"):
+                    mark_first_response(inc_id)
+                    st.rerun()
             st.markdown(kv_table_html([
                 ("Recommended", html.escape(cmd_preview)),
                 ("Long-term fix", html.escape(HARDENING_NOTES.get(mitre_id, "Apply least-privilege network and account controls."))),
@@ -330,6 +280,11 @@ except Exception as exc:
     st.error(f"Cannot reach Ubuntu daemon at {AGENTD_URL}: {exc}. Confirm your Ubuntu VM is running and soc-agentd is active.")
     st.stop()
 
+ui.apply_theme()
+# 90-day window; open tickets always stay visible
+cutoff = datetime.now(timezone.utc) - timedelta(days=90)
+for key in ("incidents", "repeats"):
+    state[key] = [r for r in state[key] if r.get("status") == "PENDING_APPROVAL" or parse_iso(r.get("timestamp")) >= cutoff]
 workflows = get_all_workflows()
 analysts = list_analysts()
 all_pending = [r for r in reversed(state["incidents"]) if r.get("status") == "PENDING_APPROVAL"]
@@ -347,7 +302,7 @@ ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M
 
 with st.sidebar:
     st.markdown(f'<div class="brand-header">{get_logo_html(30)}{APP_NAME}</div>', unsafe_allow_html=True)
-    nav_items = ["SOC Workbook", "Incident History", "Repeat Suppressions", "Sensor", "Audit"]
+    nav_items = ["Home", "SOC Workbook", "Incident History", "Repeat Suppressions", "Sensor", "Audit"]
     if user["role"] in {"admin", "viewer"}:
         nav_items.append("Reports")
     if user["role"] == "admin":
@@ -357,6 +312,9 @@ with st.sidebar:
         format_func=lambda x: f"SOC Workbook ({workbook_count})" if x == "SOC Workbook" and workbook_count else x,
         label_visibility="collapsed",
     )
+    if st.button("☀️ Light mode" if st.session_state.get("dark") else "🌙 Dark mode", use_container_width=True):
+        st.session_state["dark"] = not st.session_state.get("dark")
+        st.rerun()
     st.divider()
     pill_cls = "pill-run" if is_running else "pill-stop"
     pill_txt = "Running" if is_running else "Stopped"
@@ -399,7 +357,13 @@ def page_header(title: str, subtitle: str, count: str = ""):
     )
 
 
-if page == "SOC Workbook":
+if page == "Home":
+    mine = state["incidents"]
+    if user["role"] == "analyst":
+        mine = [i for i in mine if user["username"] in ((workflows.get(i.get("incident_id", "")) or {}).get("assigned_to"), (workflows.get(i.get("incident_id", "")) or {}).get("resolved_by"))]
+    ui.home(get_logo_html(96), mine, workflows, build_sla_summary)
+
+elif page == "SOC Workbook":
     sub_txt = (
         f"Assigned triage tasks for analyst '{user['username']}'. Review and approve each assigned ticket to move it to Incident History."
         if user["role"] == "analyst"
@@ -435,7 +399,7 @@ elif page == "Repeat Suppressions":
         if not repeats:
             st.info("No repeat attacks suppressed yet.")
         else:
-            st.dataframe(repeats, use_container_width=True, hide_index=True)
+            ui.table(repeats)
 
 elif page == "Sensor":
     h_left, h_right = st.columns([2.2, 2.0])
@@ -473,11 +437,11 @@ elif page == "Sensor":
 elif page == "Reports" and user["role"] in {"admin", "viewer"}:
     page_header("CISO Report", "One-page PDF for any date range.")
     today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
-    preset = st.radio("Period", ["Last 7 days", "Last 30 days", "Last 90 days", "Last 365 days", "Custom"], horizontal=True)
+    preset = st.radio("Period", ["Last 7 days", "Last 30 days", "Last 90 days", "Custom"], horizontal=True)
     if preset == "Custom":
         c1, c2 = st.columns(2)
-        start = c1.date_input("From", today - timedelta(days=29))
-        end = c2.date_input("To", today)
+        start = c1.date_input("From", today - timedelta(days=29), min_value=today - timedelta(days=89), max_value=today)
+        end = c2.date_input("To", today, min_value=today - timedelta(days=89), max_value=today)
     else:
         start, end = today - timedelta(days=int(preset.split()[1]) - 1), today
         st.caption(f"{start} to {end}")
@@ -494,13 +458,13 @@ elif page == "Audit":
         if not logs:
             st.info("No audit entries recorded yet.")
         else:
-            st.dataframe(logs, use_container_width=True, hide_index=True)
+            ui.table(logs)
 
 elif page == "Accounts" and user["role"] == "admin":
     users = list_users()
     page_header("Admin Accounts", "Visible to the admin role only. Manage registered analyst and viewer accounts.", f"{len(users)} registered accounts")
     with st.container(border=True):
-        st.dataframe(users, use_container_width=True, hide_index=True)
+        ui.table(users)
     c_add, c_del = st.columns(2)
     with c_add:
         with st.container(border=True):
