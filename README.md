@@ -206,7 +206,8 @@ Give the Ubuntu VM 4096 MB RAM, 4 CPUs and a 35 GB disk, with three adapters:
 
 Give the Kali VM an adapter on the same `soc-lab` internal network (add NAT if it needs updates).
 
-![VirtualBox settings](docs/images/virtualbox.png)
+<img width="1918" height="1133" alt="Screenshot 2027-01-01 150314" src="https://github.com/user-attachments/assets/972afbb6-5366-4162-aa39-328265780b5a" />
+
 
 ### 2. Set the lab addresses
 
