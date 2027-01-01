@@ -6,9 +6,12 @@
 A lightweight, human-in-the-loop SOAR console for small SOC teams and security labs. It takes a detection from "something happened" to "someone decided, here is why, and here is the report for the CISO".
 
 *Sarathi* (सारथी) means charioteer: the system guides, and the analyst decides.
-### SARATHI'S HOMEPAGE
-<img width="1918" height="1136" alt="Screenshot 2027-01-01 150942" src="https://github.com/user-attachments/assets/fc412b6b-9828-4454-b211-d5b0b0ada989" />
+### SARATHI'S HOMEPAGE & DEMO VIDEO
+<a href="https://drive.google.com/file/d/1nFLtODZmqvAh_qJHcqBUGrHBX97wjgX1/view?usp=drivesdk">
+  <img width="100%" alt="Watch the SARATHI demo video" src="https://github.com/user-attachments/assets/fc412b6b-9828-4454-b211-d5b0b0ada989" />
+</a>
 
+<p align="center">▶️ <b>Click the picture to watch the 15-minute demo</b></p>
 
 
 ## Contents
