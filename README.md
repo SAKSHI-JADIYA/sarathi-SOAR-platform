@@ -11,7 +11,7 @@ A lightweight, human-in-the-loop SOAR console for small SOC teams and security l
   <img width="100%" alt="Watch the SARATHI demo video" src="https://github.com/user-attachments/assets/fc412b6b-9828-4454-b211-d5b0b0ada989" />
 </a>
 
-<p align="center">▶️ <b>Click the picture to watch the 15-minute demo</b></p>
+<p align="center">▶️ <b>Click the picture to watch the demo video</b></p>
 
 
 ## Contents
